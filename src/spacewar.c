@@ -29,10 +29,10 @@
 #define THRUST_ACC   12   /* 8.8 velocity per frame */
 #define MAX_VEL      640  /* 2.5 px/frame */
 #define ROT_SPEED    3    /* 256-step angle per frame (~1.4s / 360 deg) */
-#define GRAV_K       17600u
+#define GRAV_K       19200u
 
 #define MAX_TORPS    12   /* 0..5 = P1, 6..11 = P2 */
-#define TORP_SPEED   360  /* ~1.4 px/frame + ship vel */
+#define TORP_SPEED   384  /* 1.5 px/frame + ship vel */
 #define TORP_LIFE    180
 #define TORP_ARM     164  /* self-armed after 16 frames */
 #define PHASER_SPEED 1152 /* 4.5 px/frame */
@@ -133,14 +133,18 @@ static void apply_gravity(int16_t px_fp, int16_t py_fp, int16_t *vx, int16_t *vy
     if (g_cfg.grav != 0 && g_cfg.grav != 2) return;
     int16_t dx = SUN_X - FROM_FP(px_fp);
     int16_t dy = SUN_Y - FROM_FP(py_fp);
-    uint16_t r = hypot_u16((uint16_t)(dx < 0 ? -dx : dx), (uint16_t)(dy < 0 ? -dy : dy));
+    uint16_t r = hypot_u16(dx, dy);
     if (r < 14u) r = 14u;
-    uint16_t r2 = (uint16_t)(r * r);
-    /* Acceleration magnitude in 8.8 velocity units */
-    uint16_t mag = (r2 > 0) ? (uint16_t)(GRAV_K / r2) : 0;
-    if (mag > 42u) mag = 42u;
-    int16_t ax = (int16_t)(((int32_t)dx * (int32_t)mag) / (int32_t)r);
-    int16_t ay = (int16_t)(((int32_t)dy * (int32_t)mag) / (int32_t)r);
+    uint32_t r2 = (uint32_t)r * (uint32_t)r;
+    /* Acceleration magnitude in 1/16th of an 8.8 velocity unit (1/4096 px/frame^2) */
+    uint32_t mag16 = ((uint32_t)GRAV_K * 16u + (r2 >> 1)) / r2;
+    if (mag16 > 256u) mag16 = 256u; /* cap at 16/256 px/frame^2 near solar corona */
+    int32_t den = (int32_t)r * 16;
+    int32_t half = den >> 1;
+    int32_t nx = (int32_t)dx * (int32_t)mag16;
+    int32_t ny = (int32_t)dy * (int32_t)mag16;
+    int16_t ax = (int16_t)((nx >= 0 ? nx + half : nx - half) / den);
+    int16_t ay = (int16_t)((ny >= 0 ? ny + half : ny - half) / den);
     if (g_cfg.grav == 2) {
         /* Repulsor anti-gravity */
         *vx = clamp_vel((int16_t)(*vx - ax));
@@ -210,8 +214,8 @@ static void ship_thrust(uint8_t i)
     if (!s->alive || s->energy == 0) return;
     if ((g_frame & 3u) == 0) s->energy--;
     s->thrust = 3;
-    int16_t ax = (int16_t)((cos256(s->ang) * THRUST_ACC) >> 8);
-    int16_t ay = (int16_t)((sin256(s->ang) * THRUST_ACC) >> 8);
+    int16_t ax, ay;
+    polar_to_rect(THRUST_ACC, s->ang, &ax, &ay);
     s->vx = clamp_vel((int16_t)(s->vx + ax));
     s->vy = clamp_vel((int16_t)(s->vy + ay));
     if ((g_frame & 7u) == 0)
@@ -225,12 +229,11 @@ static void ship_fire_phaser(uint8_t i)
     s->energy = (uint8_t)(s->energy - 8u);
     s->cool = 14;
     phaser_t *p = &phasers[i];
-    int16_t dx = (int16_t)((cos256(s->ang) * 10) >> 8);
-    int16_t dy = (int16_t)((sin256(s->ang) * 10) >> 8);
+    int16_t dx, dy;
+    polar_to_rect(10, s->ang, &dx, &dy);
     p->x = (int16_t)(s->x + TO_FP(dx));
     p->y = (int16_t)(s->y + TO_FP(dy));
-    p->vx = (int16_t)((cos256(s->ang) * PHASER_SPEED) >> 8);
-    p->vy = (int16_t)((sin256(s->ang) * PHASER_SPEED) >> 8);
+    polar_to_rect(PHASER_SPEED, s->ang, &p->vx, &p->vy);
     p->life = PHASER_LIFE;
     p->ang = s->ang;
     sfx_player(SFX_PHASER, SFX_PRI_SHOT);
@@ -246,13 +249,14 @@ static void ship_fire_torp(uint8_t i)
         if (t->life == 0) {
             s->energy = (uint8_t)(s->energy - 6u);
             s->cool = 14;
-            int16_t ox = (int16_t)((cos256(s->ang) * 10) >> 8);
-            int16_t oy = (int16_t)((sin256(s->ang) * 10) >> 8);
+            int16_t ox, oy, tvx, tvy;
+            polar_to_rect(10, s->ang, &ox, &oy);
+            polar_to_rect(TORP_SPEED, s->ang, &tvx, &tvy);
             t->x = (int16_t)(s->x + TO_FP(ox));
             t->y = (int16_t)(s->y + TO_FP(oy));
             t->fx = 0; t->fy = 0;
-            t->vx = clamp_vel((int16_t)(s->vx + ((cos256(s->ang) * TORP_SPEED) >> 8)));
-            t->vy = clamp_vel((int16_t)(s->vy + ((sin256(s->ang) * TORP_SPEED) >> 8)));
+            t->vx = clamp_vel((int16_t)(s->vx + tvx));
+            t->vy = clamp_vel((int16_t)(s->vy + tvy));
             t->life = TORP_LIFE;
             t->owner = i;
             sfx_player(SFX_TORP, SFX_PRI_SHOT);
@@ -285,72 +289,225 @@ static void ship_hyperspace(uint8_t i)
 }
 
 /* ------------------------------------------------------------------ */
-/* Smart Autopilot AI (Controls Ship 1 in 1P vs Robot mode)           */
+/* Smart Autopilot AI (Ported from Spacewar 7800 ai.asm)              */
 /* ------------------------------------------------------------------ */
+
+static void ai_smart_thrust(uint8_t spd_tier, uint8_t vel_ang)
+{
+    ship_t *ai = &ships[1];
+    if (ai->energy < 25u) return;
+    if (spd_tier == 0) {
+        ship_thrust(1);
+        return;
+    }
+    int8_t vdiff = (int8_t)(ai->ang - vel_ang);
+    if (spd_tier == 1) {
+        /* Cruise: lateral/retro burn (> 84 deg = 60 off velocity) */
+        if ((g_frame & 1u) == 0 && (vdiff >= 60 || vdiff <= -60))
+            ship_thrust(1);
+    } else {
+        /* Fast: retro-brake (> 118 deg = 84 off velocity) */
+        if (vdiff >= 84 || vdiff <= -84)
+            ship_thrust(1);
+    }
+}
 
 static void ai_step(void)
 {
     ship_t *ai = &ships[1];
     ship_t *p1 = &ships[0];
-    if (!ai->alive || !p1->alive) return;
+    if (!ai->alive) return;
 
-    /* 1. Automatic tactical shield recharge */
+    /* 1. Automatic tactical shield recharge when energy is plentiful */
     if ((g_frame & 3u) == 0 && ai->shield < 85 && ai->energy >= 45) {
         ai->energy--;
         ai->shield++;
         ai->sh_glow = 4;
     }
 
-    /* 2. 32-frame look-ahead Sun avoidance (unless Deep Space mode) */
+    int16_t ax = FROM_FP(ai->x), ay = FROM_FP(ai->y);
+    uint8_t sun_ang = 0;
+    uint16_t sun_dist = 255;
+
+    /* 2. 16- & 32-frame look-ahead Sun avoidance + orbital stall protection */
     if (g_cfg.grav != 3) {
-        int16_t ax = FROM_FP(ai->x), ay = FROM_FP(ai->y);
-        int16_t dx = SUN_X - ax, dy = SUN_Y - ay;
-        uint16_t dist = hypot_u16((uint16_t)(dx < 0 ? -dx : dx), (uint16_t)(dy < 0 ? -dy : dy));
-        uint8_t sun_ang = atan2_u8(dx, dy);
+        int16_t sdx = SUN_X - ax, sdy = SUN_Y - ay;
+        sun_dist = hypot_u16(sdx, sdy);
+        sun_ang = atan2_u8(sdy, sdx);
 
-        /* Predicted position 32 frames ahead */
-        int16_t px = (int16_t)(ax + (ai->vx >> 3));
-        int16_t py = (int16_t)(ay + (ai->vy >> 3));
-        int16_t pdx = SUN_X - px, pdy = SUN_Y - py;
-        uint16_t pdist = hypot_u16((uint16_t)(pdx < 0 ? -pdx : pdx), (uint16_t)(pdy < 0 ? -pdy : pdy));
+        int16_t px32 = (int16_t)(ax + (ai->vx >> 3));
+        int16_t py32 = (int16_t)(ay + (ai->vy >> 3));
+        uint16_t pdist32 = hypot_u16((int16_t)(SUN_X - px32), (int16_t)(SUN_Y - py32));
 
-        uint16_t spd = hypot_u16((uint16_t)(ai->vx < 0 ? -ai->vx : ai->vx),
-                                 (uint16_t)(ai->vy < 0 ? -ai->vy : ai->vy));
-        bool stall = (g_cfg.grav == 0 && spd < 110u && dist < 110u);
+        int16_t px16 = (int16_t)(ax + (ai->vx >> 4));
+        int16_t py16 = (int16_t)(ay + (ai->vy >> 4));
+        uint16_t pdist16 = hypot_u16((int16_t)(SUN_X - px16), (int16_t)(SUN_Y - py16));
 
-        if (dist < 42u || pdist < 36u || stall) {
-            /* Monotonic tangential escape heading */
+        uint16_t spd = hypot_u16(ai->vx, ai->vy);
+        bool stall = (g_cfg.grav == 0 && spd < 150u && sun_dist < 130u);
+
+        if (sun_dist < 46u || pdist32 < 42u || pdist16 < 38u || stall) {
+            /* Monotonic tangential escape heading (sun_ang + 116 = 163 deg, CCW orbit) */
             uint8_t esc = (uint8_t)(sun_ang + 116u);
             int8_t diff = (int8_t)(esc - ai->ang);
-            if (diff > 6)       ai->ang = (uint8_t)(ai->ang + ROT_SPEED * 2);
-            else if (diff < -6) ai->ang = (uint8_t)(ai->ang - ROT_SPEED * 2);
+            if (diff >= 8)       ai->ang = (uint8_t)(ai->ang + ROT_SPEED * 2);
+            else if (diff <= -8) ai->ang = (uint8_t)(ai->ang - ROT_SPEED * 2);
+            else                 ai->ang = esc;
+
             int8_t away = (int8_t)(ai->ang - sun_ang);
-            if (away > 60 || away < -60)
+            if (away >= 64 || away <= -64 || (diff > -12 && diff < 12))
                 ship_thrust(1);
             return;
         }
     }
 
-    /* 3. 14-frame relative velocity lead-target aiming against Player 1 */
-    int16_t rdx = (int16_t)(FROM_FP(p1->x) - FROM_FP(ai->x) + (((p1->vx - ai->vx) * 14) >> 8));
-    int16_t rdy = (int16_t)(FROM_FP(p1->y) - FROM_FP(ai->y) + (((p1->vy - ai->vy) * 14) >> 8));
-    uint16_t tdist = hypot_u16((uint16_t)(rdx < 0 ? -rdx : rdx), (uint16_t)(rdy < 0 ? -rdy : rdy));
-    uint8_t aim = atan2_u8(rdx, rdy);
+    if (!p1->alive) return;
+
+    /* 3. Measure AI scalar speed tier & velocity angle */
+    uint16_t ai_spd = hypot_u16(ai->vx, ai->vy);
+    uint8_t vel_ang = atan2_u8(ai->vy, ai->vx);
+    uint8_t spd_tier = (ai_spd >= 200u) ? 2u : (ai_spd >= 128u ? 1u : 0u);
+
+    /* Count active AI torpedoes (slots 6..11) */
+    uint8_t ai_torps = 0;
+    for (uint8_t k = 6; k < MAX_TORPS; k++)
+        if (torps[k].life > 0) ai_torps++;
+
+    /* Estimate distance to P1 to pick lead factor (6=phaser, 16=wave1, 26=cutoff) */
+    int16_t raw_dx = FROM_FP(p1->x) - ax;
+    int16_t raw_dy = FROM_FP(p1->y) - ay;
+    if (g_cfg.wrap == 0) {
+        if (raw_dx > 152)       raw_dx = (int16_t)(raw_dx - 304);
+        else if (raw_dx < -152) raw_dx = (int16_t)(raw_dx + 304);
+        if (raw_dy > 106)       raw_dy = (int16_t)(raw_dy - 212);
+        else if (raw_dy < -106) raw_dy = (int16_t)(raw_dy + 212);
+    }
+    uint16_t raw_dist = hypot_u16(raw_dx, raw_dy);
+
+    int16_t lead = (ai_torps >= 4u) ? 26 : 16;
+    if (phasers[1].life == 0 && raw_dist < 88u)
+        lead = 6;
+
+    int16_t rdx = (int16_t)(raw_dx + (((int32_t)(p1->vx - ai->vx) * lead) >> 8));
+    int16_t rdy = (int16_t)(raw_dy + (((int32_t)(p1->vy - ai->vy) * lead) >> 8));
+    uint16_t tdist = hypot_u16(rdx, rdy);
+    uint8_t aim = atan2_u8(rdy, rdx);
+
+    /* Wave 2 cut-off bracket offset (+/-11 deg) */
+    if (ai_torps >= 4u && tdist >= 76u)
+        aim = (uint8_t)((ai_torps & 1u) ? (aim + 8u) : (aim - 8u));
+
+    /* 4. Selective CPA torpedo threat evasion (scan P1 torps 0..5 within 56 px) */
+    uint8_t threat_cnt = 0;
+    uint16_t best_d = 56u;
+    uint8_t dodge_ang = 0;
+    for (uint8_t k = 0; k < 6; k++) {
+        torp_t *t = &torps[k];
+        if (t->life == 0) continue;
+        int16_t tx = ax - FROM_FP(t->x);
+        int16_t ty = ay - FROM_FP(t->y);
+        if (g_cfg.wrap == 0) {
+            if (tx > 152)       tx = (int16_t)(tx - 304);
+            else if (tx < -152) tx = (int16_t)(tx + 304);
+            if (ty > 106)       ty = (int16_t)(ty - 212);
+            else if (ty < -106) ty = (int16_t)(ty + 212);
+        }
+        uint16_t d = hypot_u16(tx, ty);
+        if (d == 0 || d >= 56u) continue;
+
+        int16_t rvx = t->vx - ai->vx;
+        int16_t rvy = t->vy - ai->vy;
+        if (hypot_u16(rvx, rvy) < 112u) continue;
+
+        uint8_t th_to_ai = atan2_u8(ty, tx);
+        uint8_t th_vel = atan2_u8(rvy, rvx);
+        int8_t dth = (int8_t)(th_vel - th_to_ai);
+        if (dth >= 40 || dth <= -40) continue;
+
+        int16_t cpa = (int16_t)(((int32_t)d * (int32_t)sin256((uint8_t)dth)) >> 8);
+        if (cpa < 0) cpa = (int16_t)(-cpa);
+        if (cpa >= 18) continue;
+
+        threat_cnt++;
+        if (d < best_d) {
+            best_d = d;
+            if (dth > -4 && dth < 4) {
+                int8_t side = (int8_t)(ai->ang - th_vel);
+                dodge_ang = (uint8_t)(side < 0 ? (th_vel - 88u) : (th_vel + 88u));
+            } else if (dth < 0) {
+                dodge_ang = (uint8_t)(th_vel + 88u);
+            } else {
+                dodge_ang = (uint8_t)(th_vel - 88u);
+            }
+        }
+    }
+
+    if (threat_cnt >= 2u || (threat_cnt >= 1u && (ai->shield <= 35u || best_d < 28u))) {
+        int8_t ddiff = (int8_t)(dodge_ang - ai->ang);
+        if (ddiff >= 8)       ai->ang = (uint8_t)(ai->ang + ROT_SPEED * 2);
+        else if (ddiff <= -8) ai->ang = (uint8_t)(ai->ang - ROT_SPEED * 2);
+        if (ddiff > -52 && ddiff < 52 && ai_spd < 240u)
+            ship_thrust(1);
+        /* Still take opportunistic shot if lined up */
+        int8_t fdiff = (int8_t)(aim - ai->ang);
+        if (fdiff > -10 && fdiff < 10 && ai->cool == 0 && ai->energy >= 24u) {
+            if (tdist < 88u && phasers[1].life == 0) ship_fire_phaser(1);
+            else if (tdist < 180u)                   ship_fire_torp(1);
+        }
+        return;
+    }
+
+    /* 5. Flank around Sun if Sun directly blocks line-of-sight to P1 */
+    if (g_cfg.grav != 3 && sun_dist < tdist) {
+        int8_t los = (int8_t)(aim - sun_ang);
+        if (los > -14 && los < 14) {
+            uint8_t flank = (uint8_t)(sun_ang + 40u);
+            int8_t fdiff = (int8_t)(flank - ai->ang);
+            if (fdiff >= 10)       { ai->ang = (uint8_t)(ai->ang + ROT_SPEED); return; }
+            else if (fdiff <= -10) { ai->ang = (uint8_t)(ai->ang - ROT_SPEED); return; }
+            if (ai->energy >= 35u) {
+                ship_fire_torp(1);
+                if ((g_frame & 3u) == 0) ship_thrust(1);
+            }
+            return;
+        }
+    }
+
+    /* 6. Turn toward P1 intercept angle & manage speed */
     int8_t adiff = (int8_t)(aim - ai->ang);
+    bool aligned = (adiff > -8 && adiff < 8);
+    if (!aligned) {
+        if (adiff > 0) ai->ang = (uint8_t)(ai->ang + ROT_SPEED);
+        else           ai->ang = (uint8_t)(ai->ang - ROT_SPEED);
+        if ((g_cfg.grav & 1u) != 0)
+            ai_smart_thrust(spd_tier, vel_ang);
+    } else {
+        if ((g_cfg.grav & 1u) == 0) {
+            /* Gravity mode: pursue P1 if far (> 116 px) and pointed >= 60 deg away from Sun */
+            int8_t s_away = (int8_t)(ai->ang - sun_ang);
+            if (tdist > 116u && (g_frame & 3u) == 0 && ai->energy >= 45u &&
+                (s_away >= 42 || s_away <= -42)) {
+                ship_thrust(1);
+            }
+        } else {
+            /* Zero-G / Deep Space range & cruise management */
+            if (tdist >= 80u && spd_tier < 2u && ai->energy >= 35u && (g_frame & 3u) == 0)
+                ship_thrust(1);
+            else
+                ai_smart_thrust(spd_tier, vel_ang);
+        }
+    }
 
-    if (adiff > 4)       ai->ang = (uint8_t)(ai->ang + ROT_SPEED);
-    else if (adiff < -4) ai->ang = (uint8_t)(ai->ang - ROT_SPEED);
-
-    /* Close distance if far away and roughly facing target */
-    if (tdist > 130u && adiff > -28 && adiff < 28 && ai->energy > 30u && (g_frame & 1u) == 0)
-        ship_thrust(1);
-
-    /* Fire when lined up! */
-    if (adiff > -14 && adiff < 14 && ai->cool == 0) {
-        if (tdist < 110u && ai->energy >= 24u)
-            ship_fire_phaser(1);
-        else if (ai->energy >= 18u)
+    /* 7. Fire weapons when within ~14 deg of intercept */
+    if (adiff > -10 && adiff < 10 && ai->cool == 0 && ai->energy >= 24u) {
+        if (tdist < 88u) {
+            if (phasers[1].life == 0) ship_fire_phaser(1);
+            else                      ship_fire_torp(1);
+        } else if (tdist < 180u) {
             ship_fire_torp(1);
+            if (ai_torps == 3u && ai->cool == 14u)
+                ai->cool = 28u; /* distinct 4-shot salvo + cut-off pause */
+        }
     }
 }
 
@@ -419,7 +576,7 @@ static void round_init(void)
     /* P1 (Needle) on Left, orbiting downward */
     ships[0].x = TO_FP(64);  ships[0].y = TO_FP(SUN_Y);
     ships[0].fx = 0;         ships[0].fy = 0;
-    ships[0].vx = 0;         ships[0].vy = grav_on ? 218 : 0;
+    ships[0].vx = 0;         ships[0].vy = grav_on ? 224 : 0;
     ships[0].ang = 64;       /* South */
     ships[0].energy = 99;    ships[0].shield = 99;
     ships[0].cool = 18;      ships[0].hyper_cd = 0;
@@ -430,7 +587,7 @@ static void round_init(void)
     /* P2 / AI (Wedge) on Right, orbiting upward */
     ships[1].x = TO_FP(256); ships[1].y = TO_FP(SUN_Y);
     ships[1].fx = 0;         ships[1].fy = 0;
-    ships[1].vx = 0;         ships[1].vy = grav_on ? -218 : 0;
+    ships[1].vx = 0;         ships[1].vy = grav_on ? -224 : 0;
     ships[1].ang = 192;      /* North */
     ships[1].energy = 99;    ships[1].shield = 99;
     ships[1].cool = 30;      ships[1].hyper_cd = 0;
@@ -441,8 +598,7 @@ static void round_init(void)
     /* In zero-G vs Robot, give AI a random opening drift while facing P1 */
     if (!grav_on && g_cfg.mode == 1) {
         uint8_t oa = rng_u8();
-        ships[1].vx = (int16_t)((cos256(oa) * 140) >> 8);
-        ships[1].vy = (int16_t)((sin256(oa) * 140) >> 8);
+        polar_to_rect(140, oa, &ships[1].vx, &ships[1].vy);
         ships[1].ang = (uint8_t)(104u + (oa & 47u));
     }
 
@@ -486,8 +642,10 @@ static void render_battle(void)
             uint8_t h16 = (uint8_t)(((s->ang + 8u) >> 4) & 15u);
 
             if (s->thrust > 0 && idx < SPR_TOTAL_COUNT) {
-                int16_t fx = sx - ((cos256(s->ang) * 9) >> 8) - 4;
-                int16_t fy = sy - ((sin256(s->ang) * 9) >> 8) - 4;
+                int16_t ox, oy;
+                polar_to_rect(9, s->ang, &ox, &oy);
+                int16_t fx = sx - ox - 4;
+                int16_t fy = sy - oy - 4;
                 uint8_t ff = (g_frame >> 1) & 1u;
                 spr_place(idx++, (uint16_t)(XRAM_IMG_FLAME + ff * FLAME_FRAME_BYTES), pal,
                           MODE5_SIZE(FLAME_W, FLAME_H), MODE5_4BPP, fx, fy);

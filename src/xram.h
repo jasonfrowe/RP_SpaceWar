@@ -54,7 +54,7 @@ typedef struct {
     gamepad_player_t player[GAMEPAD_PLAYERS];
 } gamepad_t;
 
-#define xreg_ria_opl(...) xreg(0, 1, 0, __VA_ARGS__)
+#define xreg_ria_opl(...) xreg(0, 1, 1, __VA_ARGS__)
 
 typedef struct {
     uint8_t reg[256];

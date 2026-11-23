@@ -87,14 +87,10 @@ class Sfx:
         for r, v, w in self.ev:
             out.extend((0x5A, r, v))
             while w > 0:
-                if w == 735:
-                    out.append(0x62)
-                    w = 0
-                else:
-                    n = min(w, 65535)
-                    out.append(0x61)
-                    out.extend(struct.pack("<H", n))
-                    w -= n
+                n = min(w, 65535)
+                out.append(0x61)
+                out.extend(struct.pack("<H", n))
+                w -= n
         out.append(0x66)
         return bytes(out)
 
