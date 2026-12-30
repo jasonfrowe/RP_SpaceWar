@@ -7,6 +7,7 @@ uint16_t in_held[2];
 uint16_t in_pressed[2];
 
 static keyboard_t kb;
+static uint16_t swallowed[2];
 
 static uint16_t read_pad(uint8_t player_idx)
 {
@@ -32,6 +33,12 @@ void input_init(void)
     in_pressed[0] = in_pressed[1] = 0;
 }
 
+void input_swallow(void)
+{
+    swallowed[0] |= in_held[0];
+    swallowed[1] |= in_held[1];
+}
+
 void input_update(bool two_player)
 {
     uint16_t h0 = read_pad(0);
@@ -39,7 +46,7 @@ void input_update(bool two_player)
 
     xram0_read(&kb, XRAM_KEYBOARD, sizeof(kb));
     if (!KEYBOARD_PRESSED(kb.keys, KEYBOARD_NO_KEY)) {
-        /* Player 1 keyboard: WASD + Z/Space/Enter (Phaser), X (Torp), C/Q/E (Hyper), Esc/P (Start) */
+        /* Player 1 keyboard: WASD + Z/Space/Enter (Phaser), X (Torp), C/Q/E (Hyper), P (Start), Esc */
         if (KEYBOARD_PRESSED(kb.keys, HID_KEY_W)) h0 |= IN_UP;
         if (KEYBOARD_PRESSED(kb.keys, HID_KEY_S)) h0 |= IN_DOWN;
         if (KEYBOARD_PRESSED(kb.keys, HID_KEY_A)) h0 |= IN_LEFT;
@@ -49,8 +56,8 @@ void input_update(bool two_player)
         if (KEYBOARD_PRESSED(kb.keys, HID_KEY_X)) h0 |= IN_TORP;
         if (KEYBOARD_PRESSED(kb.keys, HID_KEY_C) || KEYBOARD_PRESSED(kb.keys, HID_KEY_Q) ||
             KEYBOARD_PRESSED(kb.keys, HID_KEY_E)) h0 |= IN_HYPER;
-        if (KEYBOARD_PRESSED(kb.keys, HID_KEY_ESCAPE) || KEYBOARD_PRESSED(kb.keys, HID_KEY_P))
-            h0 |= IN_START;
+        if (KEYBOARD_PRESSED(kb.keys, HID_KEY_P)) h0 |= IN_START;
+        if (KEYBOARD_PRESSED(kb.keys, HID_KEY_ESCAPE)) h0 |= IN_ESC;
 
         /* Arrow keys + J/K/L or ,/./slash -> P2 in 2P mode, or mirror to P1 in 1P/Menu mode */
         uint16_t aux = 0;
@@ -70,6 +77,11 @@ void input_update(bool two_player)
         else
             h0 |= aux;
     }
+
+    swallowed[0] &= h0;
+    swallowed[1] &= h1;
+    h0 &= (uint16_t)~swallowed[0];
+    h1 &= (uint16_t)~swallowed[1];
 
     in_pressed[0] = (uint16_t)(h0 & ~in_held[0]);
     in_pressed[1] = (uint16_t)(h1 & ~in_held[1]);

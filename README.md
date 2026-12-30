@@ -32,7 +32,9 @@ A Picocomputer RP6502 port of **Spacewar 7800** (inspired by Bill Seiler's 1985 
 | Fire Phaser | `A` or `Z` / `Space` / `Enter` | `A` or `J` / `,` |
 | Fire Photon Torpedo | `B` or `X` | `B` or `K` / `.` |
 | Hyperspace Jump | `X` / `Y` / `L1` / `R1` or `C` / `Q` / `E` | `X` / `Y` / `L1` / `R1` or `L` / `/` |
-| Return to Title | `START` or `Esc` / `P` | — |
+| Pause | `START` or `Esc` / `P` | `START` |
+
+The pause has *Resume*, *End match* and *Quit game*, and the title has *Quit* too.
 
 ## Building & Running
 

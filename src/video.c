@@ -324,3 +324,11 @@ void msg_center(uint8_t row, const char *s, uint8_t fg)
     }
     xram0_write((uint16_t)(XRAM_MSG + (uint16_t)row * TXT_COLS * 2u), txt_row_tmp, sizeof(txt_row_tmp));
 }
+
+void msg_line(uint8_t row, const char *s, uint8_t w, uint8_t fg, uint8_t bg)
+{
+    if (row >= MSG_ROWS) return;
+    for (uint8_t c = 0; c < w; c++)
+        put_cell(&txt_row_tmp[c], *s ? (uint8_t)*s++ : ' ', fg, bg);
+    xram0_write((uint16_t)(XRAM_MSG + ((uint16_t)row * TXT_COLS + (TXT_COLS - w) / 2u) * 2u), txt_row_tmp, (uint16_t)w * 2u);
+}

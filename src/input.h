@@ -11,12 +11,15 @@
 #define IN_PHASER 0x0010u /* Gamepad A / Confirm */
 #define IN_TORP   0x0020u /* Gamepad B / Back    */
 #define IN_HYPER  0x0040u /* Gamepad X/Y/L1/R1   */
-#define IN_START  0x0080u /* Gamepad START / Esc */
+#define IN_START  0x0080u /* Gamepad START / P   */
+#define IN_ESC    0x0100u /* Esc                 */
 
 extern uint16_t in_held[2];
 extern uint16_t in_pressed[2];
 
 void input_init(void);
 void input_update(bool two_player);
+/* What is held now does not count until it has been let go */
+void input_swallow(void);
 
 #endif /* INPUT_H */

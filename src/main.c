@@ -1,6 +1,7 @@
 #include <rp6502.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include "gen/assets.h"
 #include "gen/sfx_ids.h"
 #include "input.h"
@@ -21,7 +22,8 @@ static game_mode_t g_mode = GM_TITLE;
 static uint8_t menu_sel = 0;
 static uint16_t title_ticks = 0;
 
-#define MENU_ROWS 5
+#define MENU_ROWS 6
+#define ROW_QUIT  5
 
 static const char *const grav_names[4] = {
     "PLANET+GRAV", "PLANET ONLY", "REPULSOR   ", "DEEP SPACE "
@@ -29,7 +31,7 @@ static const char *const grav_names[4] = {
 
 static void title_draw_row(uint8_t i)
 {
-    uint8_t r = (uint8_t)(13 + i * 2);
+    uint8_t r = (uint8_t)(12 + i * 2);
     bool sel = (i == menu_sel);
     uint8_t bg = sel ? C_FRAME : C_PANEL;
     txt_fill(4, r, 32, bg);
@@ -51,6 +53,8 @@ static void title_draw_row(uint8_t i)
         txt_str(8, r, "MUSIC  : < ", C_GREY, bg);
         txt_str(19, r, g_cfg.music ? "OPL2 FM ON " : "SFX ONLY   ", C_GREEN, bg);
         txt_str(30, r, " >", C_GREY, bg);
+    } else if (i == ROW_QUIT) {
+        txt_str(18, r, "QUIT", sel ? C_GOLD : C_GREY, bg);
     } else {
         txt_str(11, r, "PRESS [A] TO LAUNCH", sel ? C_GOLD : C_WHITE, bg);
     }
@@ -69,13 +73,13 @@ static void title_draw_full(void)
     txt_str(24, 8, "WEDGE =", C_ORANGE, C_TRANS);
     txt_num(32, 8, g_stats.p2_total_wins, 2, C_WHITE, C_TRANS);
 
-    txt_box(3, 11, 34, 13, C_FRAME, C_PANEL);
+    txt_box(3, 10, 34, 15, C_FRAME, C_PANEL);
     for (uint8_t i = 0; i < MENU_ROWS; i++)
         title_draw_row(i);
 
-    txt_center(25, "P1: WASD/PAD1  A:PHASER B:TORP X:HYPER", C_DIM, C_TRANS);
-    txt_center(26, "P2: ARROWS/PAD2  J/,  K/.  L/SLASH    ", C_DIM, C_TRANS);
-    txt_center(28, "PICOCOMPUTER 6502  -  OPL2 FM AUDIO", C_TEAL, C_TRANS);
+    txt_center(26, "P1: WASD/PAD1  A:PHASER B:TORP X:HYPER", C_DIM, C_TRANS);
+    txt_center(27, "P2: ARROWS/PAD2  J/,  K/.  L/SLASH    ", C_DIM, C_TRANS);
+    txt_center(29, "PICOCOMPUTER 6502  -  OPL2 FM AUDIO", C_TEAL, C_TRANS);
 }
 
 static void enter_title(void)
@@ -88,6 +92,21 @@ static void enter_title(void)
         music_play("ROM:Title.vgm");
     else
         music_stop();
+}
+
+static void quit(void)
+{
+    music_stop();
+    exit(0);
+}
+
+static void title_choose(uint8_t row)
+{
+    uint8_t old = menu_sel;
+    menu_sel = row;
+    sfx_player(SFX_BLIP, SFX_PRI_LOW);
+    title_draw_row(old);
+    title_draw_row(menu_sel);
 }
 
 static void title_update(void)
@@ -109,17 +128,11 @@ static void title_update(void)
 
     uint16_t p = in_pressed[0];
     if (p & IN_UP) {
-        uint8_t old = menu_sel;
-        menu_sel = (menu_sel == 0) ? (MENU_ROWS - 1) : (uint8_t)(menu_sel - 1);
-        sfx_player(SFX_BLIP, SFX_PRI_LOW);
-        title_draw_row(old);
-        title_draw_row(menu_sel);
+        title_choose((menu_sel == 0) ? (MENU_ROWS - 1) : (uint8_t)(menu_sel - 1));
     } else if (p & IN_DOWN) {
-        uint8_t old = menu_sel;
-        menu_sel = (uint8_t)((menu_sel + 1) % MENU_ROWS);
-        sfx_player(SFX_BLIP, SFX_PRI_LOW);
-        title_draw_row(old);
-        title_draw_row(menu_sel);
+        title_choose((uint8_t)((menu_sel + 1) % MENU_ROWS));
+    } else if (p & IN_ESC) {
+        title_choose(ROW_QUIT);
     } else if (p & (IN_LEFT | IN_RIGHT)) {
         int8_t d = (p & IN_RIGHT) ? 1 : -1;
         if (menu_sel == 0)      g_cfg.mode ^= 1u;
@@ -133,6 +146,7 @@ static void title_update(void)
         sfx_player(SFX_BLIP, SFX_PRI_LOW);
         title_draw_row(menu_sel);
     } else if (p & (IN_PHASER | IN_START)) {
+        if (menu_sel == ROW_QUIT) quit();
         sfx_player(SFX_ROUND, SFX_PRI_EVENT);
         g_mode = GM_BATTLE;
         battle_enter();
@@ -165,8 +179,11 @@ int main(void)
         if (g_mode == GM_TITLE) {
             title_update();
         } else {
-            if (battle_update() == SW_QUIT_TITLE)
+            sw_action_t act = battle_update();
+            if (act == SW_QUIT_TITLE)
                 enter_title();
+            else if (act == SW_QUIT_GAME)
+                quit();
         }
     }
     return 0;

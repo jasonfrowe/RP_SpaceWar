@@ -690,13 +690,58 @@ static void render_battle(void)
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* Pause: either player's                                             */
+/* ------------------------------------------------------------------ */
+
+static bool    paused;
+static uint8_t pause_sel;
+
+static void pause_draw(void)
+{
+    static const char *const lines[3] = { "   RESUME", "   END MATCH", "   QUIT GAME" };
+    static const char *const chosen[3] = { " \x10 RESUME", " \x10 END MATCH", " \x10 QUIT GAME" };
+    msg_line(0, "     PAUSED", 16, C_CYAN, C_PANEL);
+    for (uint8_t i = 0; i < 3; i++) {
+        bool sel = (i == pause_sel);
+        msg_line((uint8_t)(i + 1), sel ? chosen[i] : lines[i], 16, sel ? C_GOLD : C_GREY, sel ? C_FRAME : C_PANEL);
+    }
+}
+
+static sw_action_t pause_update(uint16_t p)
+{
+    if (p & (IN_UP | IN_DOWN)) {
+        pause_sel = (uint8_t)((pause_sel + ((p & IN_DOWN) ? 1u : 2u)) % 3u);
+        sfx_player(SFX_BLIP, SFX_PRI_LOW);
+        pause_draw();
+        return SW_STAY;
+    }
+    if (p & (IN_ESC | IN_TORP))
+        pause_sel = 0;
+    else if (!(p & (IN_PHASER | IN_START)))
+        return SW_STAY;
+
+    sfx_player(SFX_BLIP, SFX_PRI_LOW);
+    paused = false;
+    msg_clear();
+    input_swallow();
+    return pause_sel == 0 ? SW_STAY : pause_sel == 1 ? SW_QUIT_TITLE : SW_QUIT_GAME;
+}
+
 sw_action_t battle_update(void)
 {
+    uint16_t p_any = in_pressed[0] | in_pressed[1];
     video_twinkle_stars(g_frame);
 
-    if (in_pressed[0] & IN_START) {
+    if (paused)
+        return pause_update(p_any);
+    /* Not between rounds, when the message is where the menu goes */
+    if (b_state == 0 && (p_any & (IN_START | IN_ESC))) {
+        paused = true;
+        pause_sel = 0;
         sfx_player(SFX_BLIP, SFX_PRI_LOW);
-        return SW_QUIT_TITLE;
+        pause_draw();
+        return SW_STAY;
     }
 
     /* Round Over / Match Over transition */
@@ -707,7 +752,7 @@ sw_action_t battle_update(void)
         if (b_state == 1 && b_timer == 0) {
             round_init();
         } else if (b_state == 2 && b_timer == 0) {
-            if (in_pressed[0] & (IN_PHASER | IN_TORP)) {
+            if (p_any & (IN_PHASER | IN_TORP | IN_START | IN_ESC)) {
                 sfx_player(SFX_BLIP, SFX_PRI_LOW);
                 return SW_QUIT_TITLE;
             }

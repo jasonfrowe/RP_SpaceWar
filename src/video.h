@@ -49,5 +49,7 @@ void hud_top_bar(uint8_t col, uint8_t row, uint8_t cells, uint8_t val, uint8_t m
 
 void msg_clear(void);
 void msg_center(uint8_t row, const char *s, uint8_t fg);
+/* A line of a menu: w characters wide, in the middle */
+void msg_line(uint8_t row, const char *s, uint8_t w, uint8_t fg, uint8_t bg);
 
 #endif /* VIDEO_H */

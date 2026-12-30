@@ -6,7 +6,8 @@
 
 typedef enum {
     SW_STAY = 0,
-    SW_QUIT_TITLE
+    SW_QUIT_TITLE,
+    SW_QUIT_GAME
 } sw_action_t;
 
 typedef struct {

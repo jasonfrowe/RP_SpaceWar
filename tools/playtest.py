@@ -184,6 +184,24 @@ def test_weapons_and_orbit_and_ai():
     assert len(ai_angles) >= 3, f"AI barely turned during 300 frames! headings={ai_angles}"
 
 
+def test_quit():
+    """QUIT is there for the gamepad: on the title, and in the pause of either player."""
+    def k(pad, *names):
+        return "".join(f"pad {pad} press {n}\nrun 3\npad {pad} release {n}\nrun 5\n" for n in names)
+    start = "pad 0 connect sticks\npad 1 connect sticks\nrun 20\n"
+    run_script(start + k(0, "up", "a") + "expect exit 0\n")
+    run_script(start + k(0, "a") + "run 30\n" + k(0, "start", "up", "a") + "expect exit 0\n")
+    # The other pad pauses and ends the match; then the title's QUIT
+    run_script(start + k(0, "a") + "run 30\n" + k(1, "start", "down", "a") + "run 10\n" + k(0, "up", "a") + "expect exit 0\n")
+    # Paused, nothing moves; and the A of RESUME is not a shot
+    out = run_script(start + k(0, "a") + "run 30\n" + k(0, "start") + "dump ships 50\nrun 60\ndump ships 50\n"
+                     + "pad 0 press a\nrun 10\ndump phasers 10\ndump ships 50\n")
+    before, after, shot, resumed = parse_dumps(out)
+    assert before == after, "The ships move in the pause!"
+    assert unpack_phaser(shot, 0)["life"] == 0, "RESUME fires a phaser!"
+    assert resumed != after, "The game does not go on after RESUME!"
+
+
 def capture_docs_screenshots():
     run_script(
         f'run 30\n'
@@ -196,7 +214,9 @@ def capture_docs_screenshots():
         f'press s\nrun 15\n'
         f'shot "{DOCS}/battle_shield.png"\n'
         f'release s\nrun 10\n'
-        f'press escape\nrun 2\nrelease escape\nrun 12\n'
+        f'press escape\nrun 2\nrelease escape\nrun 4\n'
+        f'press s\nrun 2\nrelease s\nrun 4\n'  # END MATCH
+        f'press z\nrun 2\nrelease z\nrun 12\n'
         f'press s\nrun 2\nrelease s\nrun 4\n'
         f'press d\nrun 2\nrelease d\nrun 4\n'
         f'press d\nrun 2\nrelease d\nrun 4\n'
@@ -214,7 +234,9 @@ def main():
     test_audio()
     print("2. Testing Phaser, Torpedo, Gravity Orbit & AI Survival...")
     test_weapons_and_orbit_and_ai()
-    print("3. Capturing docs screenshots...")
+    print("3. Testing QUIT and the pause...")
+    test_quit()
+    print("4. Capturing docs screenshots...")
     capture_docs_screenshots()
     print("All RP_SpaceWar playtest, physics, AI & audio checks PASSED!")
 
