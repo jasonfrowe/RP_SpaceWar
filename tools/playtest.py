@@ -185,12 +185,12 @@ def test_weapons_and_orbit_and_ai():
 
 
 def test_quit():
-    """QUIT is there for the gamepad: on the title, and in the pause of either player."""
+    """QUIT is there for the gamepad, on the title; the pause of either player goes there."""
     def k(pad, *names):
         return "".join(f"pad {pad} press {n}\nrun 3\npad {pad} release {n}\nrun 5\n" for n in names)
     start = "pad 0 connect sticks\npad 1 connect sticks\nrun 20\n"
     run_script(start + k(0, "up", "a") + "expect exit 0\n")
-    run_script(start + k(0, "a") + "run 30\n" + k(0, "start", "up", "a") + "expect exit 0\n")
+    run_script(start + k(0, "a") + "run 30\n" + k(0, "start", "up", "a") + "run 10\n" + k(0, "b", "a") + "expect exit 0\n")
     # The other pad pauses and ends the match; then the title's QUIT
     run_script(start + k(0, "a") + "run 30\n" + k(1, "start", "down", "a") + "run 10\n" + k(0, "up", "a") + "expect exit 0\n")
     # Paused, nothing moves; and the A of RESUME is not a shot

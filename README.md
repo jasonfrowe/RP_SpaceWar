@@ -30,11 +30,11 @@ A Picocomputer RP6502 port of **Spacewar 7800** (inspired by Bill Seiler's 1985 
 | Thrust | D-Pad Up or `W` | D-Pad Up or `Up` |
 | Recharge Shields | D-Pad Down or `S` | D-Pad Down or `Down` |
 | Fire Phaser | `A` or `Z` / `Space` / `Enter` | `A` or `J` / `,` |
-| Fire Photon Torpedo | `B` or `X` | `B` or `K` / `.` |
-| Hyperspace Jump | `X` / `Y` / `L1` / `R1` or `C` / `Q` / `E` | `X` / `Y` / `L1` / `R1` or `L` / `/` |
+| Fire Photon Torpedo | `X` | `X` or `K` / `.` |
+| Hyperspace Jump | `B` / `L1` / `R1` or `C` / `Q` / `E` | `B` / `L1` / `R1` or `L` / `/` |
 | Pause | `START` or `Esc` / `P` | `START` |
 
-The pause has *Resume*, *End match* and *Quit game*, and the title has *Quit* too.
+On the menus `A` (or `Enter`) chooses and `B` (or `Esc`) goes back. The pause has *Resume* and *Title screen*, and the title has *Quit*.
 
 ## Building & Running
 

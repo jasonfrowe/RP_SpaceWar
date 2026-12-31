@@ -77,7 +77,7 @@ static void title_draw_full(void)
     for (uint8_t i = 0; i < MENU_ROWS; i++)
         title_draw_row(i);
 
-    txt_center(26, "P1: WASD/PAD1  A:PHASER B:TORP X:HYPER", C_DIM, C_TRANS);
+    txt_center(26, "P1: WASD/PAD1  A:PHASER X:TORP B:HYPER", C_DIM, C_TRANS);
     txt_center(27, "P2: ARROWS/PAD2  J/,  K/.  L/SLASH    ", C_DIM, C_TRANS);
     txt_center(29, "PICOCOMPUTER 6502  -  OPL2 FM AUDIO", C_TEAL, C_TRANS);
 }
@@ -131,7 +131,7 @@ static void title_update(void)
         title_choose((menu_sel == 0) ? (MENU_ROWS - 1) : (uint8_t)(menu_sel - 1));
     } else if (p & IN_DOWN) {
         title_choose((uint8_t)((menu_sel + 1) % MENU_ROWS));
-    } else if (p & IN_ESC) {
+    } else if (p & (IN_ESC | IN_BACK)) {
         title_choose(ROW_QUIT);
     } else if (p & (IN_LEFT | IN_RIGHT)) {
         int8_t d = (p & IN_RIGHT) ? 1 : -1;

@@ -17,10 +17,11 @@ static uint16_t read_pad(uint8_t player_idx)
         return 0;
     uint16_t h = (uint16_t)((pad[0] | pad[1]) & 0x0Fu);
     if (pad[2] & GAMEPAD_BTN0_A) h |= IN_PHASER;
-    if (pad[2] & GAMEPAD_BTN0_B) h |= IN_TORP;
-    if (pad[2] & (GAMEPAD_BTN0_C | GAMEPAD_BTN0_X | GAMEPAD_BTN0_Y | GAMEPAD_BTN0_L1 | GAMEPAD_BTN0_R1))
+    if (pad[2] & GAMEPAD_BTN0_X) h |= IN_TORP;
+    if (pad[2] & GAMEPAD_BTN0_B) h |= IN_BACK;
+    if (pad[2] & (GAMEPAD_BTN0_B | GAMEPAD_BTN0_L1 | GAMEPAD_BTN0_R1))
         h |= IN_HYPER;
-    if (pad[3] & (GAMEPAD_BTN1_START | GAMEPAD_BTN1_SELECT))
+    if (pad[3] & GAMEPAD_BTN1_START)
         h |= IN_START;
     return h;
 }
@@ -58,6 +59,7 @@ void input_update(bool two_player)
             KEYBOARD_PRESSED(kb.keys, HID_KEY_E)) h0 |= IN_HYPER;
         if (KEYBOARD_PRESSED(kb.keys, HID_KEY_P)) h0 |= IN_START;
         if (KEYBOARD_PRESSED(kb.keys, HID_KEY_ESCAPE)) h0 |= IN_ESC;
+        if (KEYBOARD_PRESSED(kb.keys, HID_KEY_BACKSPACE)) h0 |= IN_BACK;
 
         /* Arrow keys + J/K/L or ,/./slash -> P2 in 2P mode, or mirror to P1 in 1P/Menu mode */
         uint16_t aux = 0;

@@ -699,10 +699,10 @@ static uint8_t pause_sel;
 
 static void pause_draw(void)
 {
-    static const char *const lines[3] = { "   RESUME", "   END MATCH", "   QUIT GAME" };
-    static const char *const chosen[3] = { " \x10 RESUME", " \x10 END MATCH", " \x10 QUIT GAME" };
+    static const char *const lines[2] = { "   RESUME", "   TITLE SCREEN" };
+    static const char *const chosen[2] = { " \x10 RESUME", " \x10 TITLE SCREEN" };
     msg_line(0, "     PAUSED", 16, C_CYAN, C_PANEL);
-    for (uint8_t i = 0; i < 3; i++) {
+    for (uint8_t i = 0; i < 2; i++) {
         bool sel = (i == pause_sel);
         msg_line((uint8_t)(i + 1), sel ? chosen[i] : lines[i], 16, sel ? C_GOLD : C_GREY, sel ? C_FRAME : C_PANEL);
     }
@@ -711,21 +711,22 @@ static void pause_draw(void)
 static sw_action_t pause_update(uint16_t p)
 {
     if (p & (IN_UP | IN_DOWN)) {
-        pause_sel = (uint8_t)((pause_sel + ((p & IN_DOWN) ? 1u : 2u)) % 3u);
+        pause_sel ^= 1u;
         sfx_player(SFX_BLIP, SFX_PRI_LOW);
         pause_draw();
         return SW_STAY;
     }
-    if (p & (IN_ESC | IN_TORP))
-        pause_sel = 0;
-    else if (!(p & (IN_PHASER | IN_START)))
-        return SW_STAY;
+    if (!(p & IN_PHASER)) {
+        if (!(p & (IN_START | IN_ESC | IN_BACK)))
+            return SW_STAY;
+        pause_sel = 0; /* Start goes on, whatever is chosen */
+    }
 
     sfx_player(SFX_BLIP, SFX_PRI_LOW);
     paused = false;
     msg_clear();
     input_swallow();
-    return pause_sel == 0 ? SW_STAY : pause_sel == 1 ? SW_QUIT_TITLE : SW_QUIT_GAME;
+    return pause_sel ? SW_QUIT_TITLE : SW_STAY;
 }
 
 sw_action_t battle_update(void)
@@ -752,7 +753,7 @@ sw_action_t battle_update(void)
         if (b_state == 1 && b_timer == 0) {
             round_init();
         } else if (b_state == 2 && b_timer == 0) {
-            if (p_any & (IN_PHASER | IN_TORP | IN_START | IN_ESC)) {
+            if (p_any & (IN_PHASER | IN_TORP | IN_START | IN_ESC | IN_BACK)) {
                 sfx_player(SFX_BLIP, SFX_PRI_LOW);
                 return SW_QUIT_TITLE;
             }
