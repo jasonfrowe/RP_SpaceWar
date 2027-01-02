@@ -185,10 +185,13 @@ def test_weapons_and_orbit_and_ai():
 
 
 def test_quit():
-    """QUIT is there for the gamepad, on the title; the pause of either player goes there."""
+    """QUIT is there for the gamepad, on the title, if a launcher started the game; the pause of either player goes there."""
     def k(pad, *names):
         return "".join(f"pad {pad} press {n}\nrun 3\npad {pad} release {n}\nrun 5\n" for n in names)
     start = "pad 0 connect sticks\npad 1 connect sticks\nrun 20\n"
+    out = run_script(start + k(0, "b") + "dump menu_sel 1\n" + k(0, "up") + "dump menu_sel 1\n")
+    assert [b[0] for b in parse_dumps(out)] == [0, 4], "QUIT without a launcher!"
+    start += "poke menu_rows 6\n"  # As if there were one
     run_script(start + k(0, "up", "a") + "expect exit 0\n")
     run_script(start + k(0, "a") + "run 30\n" + k(0, "start", "up", "a") + "run 10\n" + k(0, "b", "a") + "expect exit 0\n")
     # The other pad pauses and ends the match; then the title's QUIT

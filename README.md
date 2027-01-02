@@ -34,7 +34,7 @@ A Picocomputer RP6502 port of **Spacewar 7800** (inspired by Bill Seiler's 1985 
 | Hyperspace Jump | `B` / `L1` / `R1` or `C` / `Q` / `E` | `B` / `L1` / `R1` or `L` / `/` |
 | Pause | `START` or `Esc` / `P` | `START` |
 
-On the menus `A` (or `Enter`) chooses and `B` (or `Esc`) goes back. The pause has *Resume* and *Title screen*, and the title has *Quit*.
+On the menus `A` (or `Enter`) chooses and `B` (or `Esc`) goes back. The pause has *Resume* and *Title screen*, and the title has *Quit* if a launcher, such as the [Arcade](https://github.com/jasonfrowe/RP6502_Arcade), started the game.
 
 ## Building & Running
 

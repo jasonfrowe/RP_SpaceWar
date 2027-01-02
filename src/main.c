@@ -24,6 +24,8 @@ static uint16_t title_ticks = 0;
 
 #define MENU_ROWS 6
 #define ROW_QUIT  5
+/* QUIT is there only if a launcher started us: without one, exit() stops a MiSTer, a Pocket, RetroArch or a web page for good */
+static uint8_t menu_rows;
 
 static const char *const grav_names[4] = {
     "PLANET+GRAV", "PLANET ONLY", "REPULSOR   ", "DEEP SPACE "
@@ -74,7 +76,7 @@ static void title_draw_full(void)
     txt_num(32, 8, g_stats.p2_total_wins, 2, C_WHITE, C_TRANS);
 
     txt_box(3, 10, 34, 15, C_FRAME, C_PANEL);
-    for (uint8_t i = 0; i < MENU_ROWS; i++)
+    for (uint8_t i = 0; i < menu_rows; i++)
         title_draw_row(i);
 
     txt_center(26, "P1: WASD/PAD1  A:PHASER X:TORP B:HYPER", C_DIM, C_TRANS);
@@ -128,11 +130,11 @@ static void title_update(void)
 
     uint16_t p = in_pressed[0];
     if (p & IN_UP) {
-        title_choose((menu_sel == 0) ? (MENU_ROWS - 1) : (uint8_t)(menu_sel - 1));
+        title_choose((menu_sel == 0) ? (uint8_t)(menu_rows - 1) : (uint8_t)(menu_sel - 1));
     } else if (p & IN_DOWN) {
-        title_choose((uint8_t)((menu_sel + 1) % MENU_ROWS));
+        title_choose((uint8_t)((menu_sel + 1) % menu_rows));
     } else if (p & (IN_ESC | IN_BACK)) {
-        title_choose(ROW_QUIT);
+        if (menu_rows > ROW_QUIT) title_choose(ROW_QUIT);
     } else if (p & (IN_LEFT | IN_RIGHT)) {
         int8_t d = (p & IN_RIGHT) ? 1 : -1;
         if (menu_sel == 0)      g_cfg.mode ^= 1u;
@@ -155,6 +157,7 @@ static void title_update(void)
 
 int main(void)
 {
+    menu_rows = ria_attr_get(RIA_ATTR_LAUNCHER) > 0 ? MENU_ROWS : ROW_QUIT;
     video_init();
     input_init();
     music_init();
